@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
-import { createStudent, createExam, createQuestion, releaseResults, signOut, setExamStatus, assignStudents, setStudentActive, updateStudent, updateExam, updateQuestion, deleteQuestion, moveQuestion } from "@/app/actions";
+import { createExam, createQuestion, releaseResults, signOut, setExamStatus, assignStudents, setStudentActive, updateStudent, updateExam, updateQuestion, deleteQuestion, moveQuestion } from "@/app/actions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import StudentCreateForm from "@/components/StudentCreateForm";
 
 export default async function AdminPage() {
   const { supabase, profile } = await requireAdmin();
@@ -23,12 +24,7 @@ export default async function AdminPage() {
     </section>
     <div className="two-col">
       <section className="panel"><h2>Create student account</h2><p className="muted">Only administrators can create student logins.</p>
-        <form action={createStudent} className="stack">
-          <label>Student full name<input name="fullName" required minLength={2} /></label>
-          <label>Email<input name="email" type="email" required /></label>
-          <label>Temporary password<input name="password" type="password" minLength={10} required /></label>
-          <button>Create student</button>
-        </form>
+        <StudentCreateForm />
       </section>
       <section className="panel"><h2>Create exam</h2><form action={createExam} className="stack">
         <label>Exam title<input name="title" required minLength={3} /></label>

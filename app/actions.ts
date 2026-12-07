@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { validateAndTotalGrades } from "@/lib/exam/grading";
+import { isDuplicateAuthEmailError, type StudentAccountActionState } from "@/lib/student-account";
 
 const examSchema = z.object({
   title: z.string().min(3).max(120),
@@ -14,18 +15,25 @@ const examSchema = z.object({
   closesAt: z.string().optional()
 });
 
-export async function createStudent(formData: FormData) {
+export async function createStudent(_previousState: StudentAccountActionState, formData: FormData): Promise<StudentAccountActionState> {
+  // Keep this check before constructing or invoking the privileged Auth admin client.
   await requireAdmin();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const fullName = String(formData.get("fullName") ?? "").trim();
-  if (!email || password.length < 10 || fullName.length < 2) throw new Error("Enter a name, valid email, and password of at least 10 characters.");
+  if (!email || password.length < 10 || fullName.length < 2) return { error: "Enter a name, valid email, and password of at least 10 characters.", success: null };
   const admin = createAdminClient();
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: fullName } });
-  if (error) throw new Error(error.message);
-  const { error: profileError } = await admin.from("profiles").upsert({ id: data.user.id, full_name: fullName, role: "student" });
-  if (profileError) throw new Error(profileError.message);
+  if (error) {
+    if (isDuplicateAuthEmailError(error)) return { error: "An account with this email already exists. Use a different email address.", success: null };
+    return { error: "The student account could not be created. Please try again or contact support.", success: null };
+  }
+  if (!data.user) return { error: "The student account could not be created. Please try again.", success: null };
+  // handle_new_user() in the schema creates the student profile as SECURITY DEFINER.
+  // Do not issue a second service-role write to profiles: it is redundant and can fail
+  // when service_role has no table grant, despite bypassing RLS.
   revalidatePath("/admin");
+  return { error: null, success: `Student account created for ${email}.` };
 }
 
 export async function createExam(formData: FormData) {
